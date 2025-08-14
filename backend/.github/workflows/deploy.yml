@@ -1,0 +1,20 @@
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: deploy to prod
+    runs-on: self-hosted
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v4
+      - name: Stop containers
+        run: docker compose down
+      - name: Start containers
+        run: docker compose up -d --build
+      - name: Clean containers
+        run: docker system prune

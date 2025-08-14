@@ -1,0 +1,11 @@
+services:
+  api:
+    build: .
+    container_name: artik-api
+    ports:
+      - '7867:3100'
+    command: 'npm run start:prod'
+    env_file: 
+      - ./.env.prod
+    restart: unless-stopped
+# && npm run seed

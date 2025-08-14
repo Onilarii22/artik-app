@@ -1,0 +1,322 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "darwin", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPERADMIN
+  ARTISAN
+  CLIENT
+}
+
+enum OtpScopeEnum {
+  AUTH_LOGIN
+  AUTH_FORGOT_PASSWORD
+  AUTH_REGISTER
+}
+
+enum PaymentType {
+  ONLINE
+  CASH
+}
+
+enum PaymentStatus {
+  PENDING
+  FAILED
+  SUCCESS
+  CANCELED
+  REFUNDED
+}
+
+enum OrderStatus {
+  WAITING_CONFIRMATION // en attente de la confirmation de l'artisan
+  IN_PROGRESS // en cours d'exécution
+  CANCELED // annulé
+  ENDED // commande payée
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+}
+
+enum LogsScope {
+  AUTH
+  USERS
+  DEFAULT
+}
+
+enum UserStatus {
+  IN_PROGRESS
+  ACTIVE
+  INACTIVE
+}
+
+model User {
+  id                 String     @id @default(cuid())
+  firstname          String
+  lastname           String
+  email              String     @unique
+  phone              String     @unique
+  npi                String?
+  description        String?
+  resetPasswordToken String?
+  password           String?
+  location           String?
+  rccm               String?
+  role               Role       @default(CLIENT)
+  imageFileId        String[]
+  status             UserStatus @default(IN_PROGRESS)
+  emailVerified      Boolean?   @default(false)
+  setPasswordToken   String?
+
+  category   Category? @relation(fields: [categoryId], references: [id])
+  categoryId String?
+
+  resetPasswordTokenExpiredAt DateTime?
+  setPasswordTokenExpiredAt   DateTime?
+  emailVerifiedAt             DateTime?
+  createdAt                   DateTime  @default(now())
+  updatedAt                   DateTime  @updatedAt
+  deletedAt                   DateTime?
+
+  otps            Otp[]
+  sessions        Session[]
+  orders          Order[]
+  services        Service[]
+  senderMessage   Message[]  @relation("messageSender")
+  receiverMessage Message[]  @relation("messageReceiver")
+  artisanSchedule Schedule[] @relation("artisanMeeting")
+  clientSchedule  Schedule[] @relation("clientMeeting")
+  Review          Review[]
+  logs            Logs[]     @relation("realizedBy")
+  wishlist        Wishlist[] @relation("wishlist")
+  wishlistGuest   Wishlist[] @relation("wishlistGuest")
+
+  @@map("users")
+}
+
+model Wishlist {
+  id      String @id @default(cuid())
+  owner   User   @relation("wishlist", fields: [ownerId], references: [id])
+  ownerId String
+
+  guest   User   @relation("wishlistGuest", fields: [guestId], references: [id])
+  guestId String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@map("wishlist")
+}
+
+model Message {
+  id          String      @id @default(cuid())
+  text        String?
+  isRead      Boolean     @default(false)
+  type        MessageType @default(TEXT)
+  imageFileId String?
+  fileId      String?
+
+  sender   User   @relation("messageSender", fields: [senderId], references: [id])
+  senderId String
+
+  receiver   User   @relation("messageReceiver", fields: [receiverId], references: [id])
+  receiverId String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([senderId])
+  @@index([receiverId])
+  @@map("messages")
+}
+
+model Category {
+  id   String @id @default(cuid())
+  name String @unique
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  services Service[]
+  users    User[]
+
+  @@map("categories")
+}
+
+model Service {
+  id       String @id @default(cuid())
+  name     String
+  price    Int
+  discount Int?
+
+  category   Category @relation(fields: [categoryId], references: [id])
+  categoryId String
+
+  artisan   User   @relation(fields: [artisanId], references: [id])
+  artisanId String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  orders    Order[]
+  schedules Schedule[]
+  Review    Review[]
+
+  @@map("services")
+}
+
+model Order {
+  id     String      @id @default(cuid())
+  status OrderStatus @default(IN_PROGRESS)
+
+  service   Service @relation(fields: [serviceId], references: [id])
+  serviceId String
+
+  user   User   @relation(fields: [userId], references: [id])
+  userId String
+
+  payment   Payment?
+  paymentId String?  @unique
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@map("orders")
+}
+
+model Schedule {
+  id   String    @id @default(cuid())
+  date DateTime?
+
+  client   User   @relation("clientMeeting", fields: [clientId], references: [id])
+  clientId String
+
+  artisan   User   @relation("artisanMeeting", fields: [artisanId], references: [id])
+  artisanId String
+
+  service   Service @relation(fields: [serviceId], references: [id])
+  serviceId String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@map("schedules")
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  amount            Float
+  paymentType       PaymentType   @default(CASH)
+  paymentStatus     PaymentStatus @default(PENDING)
+  paymentExternalId String?
+
+  order   Order  @relation(fields: [orderId], references: [id])
+  orderId String @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deletedAt DateTime?
+
+  @@map("payments")
+}
+
+model Review {
+  id      String  @id @default(cuid())
+  rating  Int
+  comment String?
+
+  client   User   @relation(fields: [clientId], references: [id])
+  clientId String
+
+  service   Service @relation(fields: [serviceId], references: [id])
+  serviceId String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  letedAt   DateTime?
+
+  @@map("reviews")
+}
+
+model Session {
+  id                    String   @id @default(cuid())
+  accessToken           String   @unique
+  refreshToken          String   @unique
+  accessTokenExpiredAt  DateTime
+  refreshTokenExpiredAt DateTime
+  metadata              Json?
+  userId                String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  expiredAt DateTime
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@map("sessions")
+}
+
+model File {
+  id           String @id @default(cuid())
+  originalName String
+  path         String
+  mimetype     String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@map("files")
+}
+
+model Otp {
+  id      String       @id @default(cuid())
+  hash    String
+  token   String
+  scope   OtpScopeEnum @default(AUTH_LOGIN)
+  attempt Int?         @default(0)
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id])
+
+  expiredAt DateTime
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@map("otps")
+}
+
+model Logs {
+  id            String    @id @default(cuid())
+  ip            String
+  action        String
+  url           String
+  method        String
+  scope         LogsScope @default(DEFAULT)
+  query         Json?
+  params        Json?
+  body          Json?
+  slipReference String?
+
+  createdAt DateTime @default(now())
+
+  by     User?   @relation(fields: [userId], references: [id], name: "realizedBy")
+  userId String?
+
+  @@map("logs")
+}
